@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>OrbittAPI IA/ML: previsao de irradiancia solar diaria no Brasil com dados NASA POWER</title>
+<style>
+@page {
+    size: A4;
+    margin: 2cm;
+    @frame footer_frame {
+        -pdf-frame-content: footer_content;
+        left: 50pt; width: 512pt; top: 800pt; height: 30pt;
+    }
+}
+body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.3; color: #1a1a1a; }
+h1 { font-size: 18pt; color: #0b3b5c; margin-top: 14pt; margin-bottom: 8pt; padding-bottom: 3pt; border-bottom: 1pt solid #0b3b5c; }
+h2 { font-size: 14pt; color: #0b3b5c; margin-top: 12pt; margin-bottom: 6pt; }
+h3 { font-size: 12pt; color: #1a4b73; margin-top: 10pt; margin-bottom: 4pt; }
+p  { text-align: justify; margin-bottom: 5pt; }
+ul, ol { margin-left: 16pt; margin-bottom: 6pt; }
+li { margin-bottom: 2pt; }
+strong { color: #0b3b5c; }
+code { font-family: Courier, monospace; background-color: #f4f4f4; padding: 1pt 3pt; font-size: 9pt; }
+pre { font-family: Courier, monospace; background-color: #f4f4f4; padding: 6pt; font-size: 8.5pt; border: 1pt solid #ddd; }
+blockquote { border-left: 3pt solid #0b3b5c; padding-left: 10pt; color: #444; font-style: italic; margin: 6pt 0; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0; font-size: 9.5pt; }
+th, td { border: 0.5pt solid #999; padding: 3pt 5pt; text-align: left; }
+th { background-color: #0b3b5c; color: white; }
+img { max-width: 11cm; }
+.figure-caption { font-size: 9pt; color: #555; text-align: center; margin-top: -3pt; margin-bottom: 8pt; }
+.pagebreak { page-break-before: always; }
+.cover { text-align: center; padding-top: 120pt; }
+.cover h1 { border: none; font-size: 26pt; color: #0b3b5c; margin-bottom: 8pt; }
+.cover .subtitle { font-size: 15pt; color: #555; margin-bottom: 60pt; }
+.cover .authors { font-size: 12pt; line-height: 1.6; }
+.cover .date { margin-top: 40pt; font-size: 11pt; color: #555; }
+</style></head>
+<body>
+
+<div class="cover">
+    <h1>OrbittAPI IA/ML: previsao de irradiancia solar diaria no Brasil com dados NASA POWER</h1>
+    <div class="subtitle">Global Solution 2026.1 - FIAP - 3ESPX</div>
+    <div class="authors">Giovanne Charelli Zaniboni Silva (RM 556223)<br/>Leonardo Pasquini Baldaia (RM 557416)<br/>Gustavo Oliveira de Moura (RM 555827)<br/>Lynn Bueno Rosa (RM 551102)</div>
+    <div class="date">Maio de 2026</div>
+</div>
+<div class="pagebreak"></div>
+
+<div class="pagebreak"></div>
+
+<h1 id="resumo-executivo">Resumo executivo</h1>
+<p>Este relatorio investiga a possibilidade de estimar a irradiancia solar diaria em localidades brasileiras a partir de variaveis meteorologicas basicas e mapeia o potencial fotovoltaico medio anual em dez capitais e cidades-foco com climas diversos. O estudo utiliza 11 anos (2014-2024) de dados publicos da NASA POWER, totalizando 40.180 observacoes diarias e dez variaveis fisicas por dia.</p>
+<p>Tres modelos de regressao foram comparados em divisao temporal estrita (treino 2014-2022, validacao 2023, teste 2024). O Gradient Boosting alcancou RMSE de 0,62 kWh/m2/dia e R2 de 0,85 no conjunto de teste, mais que dobrando o desempenho do baseline ingenuo (R2 de 0,38). A cobertura de nuvens emergiu como variavel dominante, responsavel por aproximadamente 41% da importancia preditiva.</p>
+<p>A analise geografica confirma o padrao conhecido do parque solar brasileiro: Recife (2.201 kWh/m2/ano) e Petrolina (2.156 kWh/m2/ano) lideram em potencial; Florianopolis (1.561) e Porto Alegre (1.648) representam a cauda inferior, ainda assim em patamar atrativo para padroes internacionais. Mesmo a pior cidade brasileira da amostra supera a media da Alemanha.</p>
+<p>O estudo demonstra a viabilidade tecnica de incorporar um endpoint de potencial solar a OrbittAPI, complementando os indices de vegetacao e uso do solo ja oferecidos pela plataforma.</p>
+<h1 id="1-introducao">1. Introducao</h1>
+<h2 id="11-contexto">1.1 Contexto</h2>
+<p>A OrbittAPI e uma plataforma SaaS de inteligencia geoespacial desenvolvida pelo grupo como entrega da Global Solution 2026.1 da FIAP. A plataforma consolida dados satelitais publicos em uma API REST de consumo simples, hoje cobrindo indice de vegetacao por diferenca normalizada (NDVI), distribuicao de uso do solo e expansao urbana. Esta entrega especifica corresponde ao componente analitico de Inteligencia Artificial e Machine Learning da Global Solution e propoe uma quarta dimensao de analise para a plataforma: o potencial fotovoltaico por coordenada.</p>
+<p>A escolha do tema atende simultaneamente tres criterios: relevancia para o setor de energia brasileiro, alinhamento com a tematica de dados espaciais exigida pela disciplina e conexao narrativa com os outros componentes da Global Solution (backend SOA, app mobile, playbook de cybersecurity e modelagem ArchiMate).</p>
+<h2 id="12-pergunta-de-investigacao">1.2 Pergunta de investigacao</h2>
+<p>A pergunta central deste estudo eh:</p>
+<blockquote>
+<p><strong>Como estimar a irradiancia solar diaria em uma localidade brasileira a partir de variaveis meteorologicas basicas (temperatura, umidade, vento, precipitacao, nuvens), e como o potencial fotovoltaico se distribui geograficamente no pais?</strong></p>
+</blockquote>
+<p>A pergunta articula tres dimensoes analiticas complementares:</p>
+<ol>
+<li><strong>Predicao</strong>: regressao supervisionada da irradiancia diaria em funcao das condicoes meteorologicas.</li>
+<li><strong>Analise temporal</strong>: caracterizacao da serie de 11 anos para identificar sazonalidade, tendencias e regimes regionais.</li>
+<li><strong>Analise espacial</strong>: comparacao entre dez cidades brasileiras com climas diversos, traduzida em ranking de potencial fotovoltaico.</li>
+</ol>
+<h2 id="13-relevancia-e-conexao-com-objetivos-de-desenvolvimento-sustentavel">1.3 Relevancia e conexao com Objetivos de Desenvolvimento Sustentavel</h2>
+<p>O Brasil tem um dos maiores potenciais solares do mundo, mas a expansao da matriz fotovoltaica esbarra na heterogeneidade climatica regional e na falta de dados acessiveis em granularidade adequada. Conhecer com precisao a irradiancia diaria por localidade eh essencial para dimensionar usinas fotovoltaicas, planejar geracao distribuida residencial e comercial, apoiar politicas publicas alinhadas ao <strong>ODS 7 (Energia Acessivel e Limpa)</strong> e ao <strong>ODS 13 (Acao Climatica)</strong>, e suportar decisoes no mercado livre de energia eletrica.</p>
+<p>A OrbittAPI ja entrega dados de vegetacao e uso do solo via API REST. Um indice de potencial solar por coordenada complementa o portfolio analitico da plataforma e eh o caso de uso que motiva tecnicamente este estudo.</p>
+<h2 id="14-premissas-e-limitacoes-assumidas-a-priori">1.4 Premissas e limitacoes assumidas a priori</h2>
+<p>Antes da analise, declaramos as principais premissas para que o leitor avalie o escopo:</p>
+<ul>
+<li>O alvo do modelo eh a irradiancia incidente em ceu total na superficie (ALLSKY_SFC_SW_DWN), em kWh/m2/dia. Esta eh a quantidade efetivamente disponivel para conversao fotovoltaica, ja descontada a atenuacao por nuvens e particulado.</li>
+<li>A resolucao espacial nativa do NASA POWER eh de aproximadamente 0,5 graus de latitude por 0,625 graus de longitude, o que equivale a celulas de cerca de 55 km. Microclimas urbanos ou de relevo nao sao capturados.</li>
+<li>O periodo de 2014 a 2024 cobre variabilidade climatica de curto e medio prazo, mas eh insuficiente para inferir tendencias de mudanca climatica de longo prazo.</li>
+<li>O estudo trata o problema como regressao supervisionada com horizonte de previsao zero (now-cast condicional). Previsao para horizontes futuros (forecasting) exigiria meteorologia prevista, nao observada, o que eh fora do escopo desta entrega.</li>
+</ul>
+<h1 id="2-dataset-nasa-power">2. Dataset NASA POWER</h1>
+<h2 id="21-origem-e-arquitetura-dos-dados">2.1 Origem e arquitetura dos dados</h2>
+<p>O conjunto de dados utilizado eh o <strong>NASA POWER (Prediction Of Worldwide Energy Resources)</strong>, mantido pelo Langley Research Center da NASA. A versao corrente do servico eh <strong>POWER Release 10</strong>, com pipeline de processamento integralmente em nuvem. Os campos diarios sao derivados da combinacao de tres fontes primarias:</p>
+<ul>
+<li><strong>Reanalise atmosferica MERRA-2</strong> (Modern-Era Retrospective analysis for Research and Applications, version 2), que cobre o periodo de 1981 ate poucos meses do tempo real, fornecendo campos consistentes de temperatura, umidade, vento e precipitacao.</li>
+<li><strong>Sistema operacional GEOS 5.12.4</strong> (Goddard Earth Observing System), que estende a serie do MERRA-2 ate poucos dias do tempo real.</li>
+<li><strong>Produtos radiativos</strong> SRB Release 4 (Surface Radiation Budget), CERES SYN1deg (Clouds and the Earth's Radiant Energy System, syndicated 1-degree) e FLASHFlux Version 4A, que fornecem os fluxos solares de superficie.</li>
+</ul>
+<p>A API publica do NASA POWER eh gratuita, sem necessidade de chave, e expoe os dados por meio do endpoint REST <code>https://power.larc.nasa.gov/api/temporal/daily/point</code>. O servico organiza as variaveis em tres comunidades tematicas: <strong>RE</strong> (Renewable Energy / Surface Meteorology and Solar Energy), <strong>AG</strong> (Agroclimatology) e <strong>SB</strong> (Sustainable Buildings). Este estudo utiliza a comunidade RE, que reune as variaveis de interesse para aplicacoes em energia renovavel.</p>
+<h2 id="22-variaveis-coletadas">2.2 Variaveis coletadas</h2>
+<p>Foram coletadas 10 variaveis para cada cidade ao longo de 11 anos (2014-2024):</p>
+<table>
+<thead>
+<tr>
+<th>Codigo</th>
+<th>Descricao</th>
+<th>Unidade</th>
+<th>Papel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ALLSKY_SFC_SW_DWN</td>
+<td>Irradiancia solar de ceu total na superficie</td>
+<td>kWh/m2/dia</td>
+<td><strong>Variavel-alvo</strong></td>
+</tr>
+<tr>
+<td>CLRSKY_SFC_SW_DWN</td>
+<td>Irradiancia solar de ceu limpo (maximo teorico)</td>
+<td>kWh/m2/dia</td>
+<td>Referencia</td>
+</tr>
+<tr>
+<td>ALLSKY_KT</td>
+<td>Indice de claridade (clearness index)</td>
+<td>adimensional</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>T2M</td>
+<td>Temperatura media a 2 metros</td>
+<td>C</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>T2M_MAX</td>
+<td>Temperatura maxima diaria a 2 metros</td>
+<td>C</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>T2M_MIN</td>
+<td>Temperatura minima diaria a 2 metros</td>
+<td>C</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>RH2M</td>
+<td>Umidade relativa media a 2 metros</td>
+<td>%</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>WS2M</td>
+<td>Velocidade do vento a 2 metros</td>
+<td>m/s</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>PRECTOTCORR</td>
+<td>Precipitacao total corrigida</td>
+<td>mm/dia</td>
+<td>Preditora</td>
+</tr>
+<tr>
+<td>CLOUD_AMT</td>
+<td>Cobertura de nuvens</td>
+<td>%</td>
+<td>Preditora</td>
+</tr>
+</tbody>
+</table>
+<p>A escolha das variaveis cobre as tres dimensoes que afetam a irradiancia incidente: (i) o fluxo de entrada no topo da atmosfera, capturado por ALLSKY_KT e CLRSKY_SFC_SW_DWN; (ii) as condicoes oticas da atmosfera, capturadas por CLOUD_AMT e RH2M; e (iii) o regime termico local, capturado por T2M, T2M_MAX, T2M_MIN e PRECTOTCORR.</p>
+<h2 id="23-cidades-amostradas">2.3 Cidades amostradas</h2>
+<p>A amostra de dez cidades foi construida para cobrir a diversidade climatica brasileira em uma selecao parcimoniosa.</p>
+<table>
+<thead>
+<tr>
+<th>Cidade</th>
+<th>UF</th>
+<th>Latitude</th>
+<th>Longitude</th>
+<th>Justificativa climatica</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Manaus</td>
+<td>AM</td>
+<td>-3,119</td>
+<td>-60,022</td>
+<td>Equatorial umido, alta nebulosidade</td>
+</tr>
+<tr>
+<td>Recife</td>
+<td>PE</td>
+<td>-8,047</td>
+<td>-34,877</td>
+<td>Tropical litoraneo</td>
+</tr>
+<tr>
+<td>Petrolina</td>
+<td>PE</td>
+<td>-9,389</td>
+<td>-40,503</td>
+<td>Semiarido nordestino</td>
+</tr>
+<tr>
+<td>Salvador</td>
+<td>BA</td>
+<td>-12,971</td>
+<td>-38,501</td>
+<td>Tropical litoraneo leste</td>
+</tr>
+<tr>
+<td>Brasilia</td>
+<td>DF</td>
+<td>-15,793</td>
+<td>-47,882</td>
+<td>Cerrado, planalto central</td>
+</tr>
+<tr>
+<td>Cuiaba</td>
+<td>MT</td>
+<td>-15,601</td>
+<td>-56,097</td>
+<td>Pantanal, seca pronunciada</td>
+</tr>
+<tr>
+<td>Belo Horizonte</td>
+<td>MG</td>
+<td>-19,917</td>
+<td>-43,934</td>
+<td>Sudeste, transicao</td>
+</tr>
+<tr>
+<td>Sao Paulo</td>
+<td>SP</td>
+<td>-23,550</td>
+<td>-46,633</td>
+<td>Centro urbano, alta nebulosidade</td>
+</tr>
+<tr>
+<td>Florianopolis</td>
+<td>SC</td>
+<td>-27,595</td>
+<td>-48,548</td>
+<td>Subtropical litoraneo</td>
+</tr>
+<tr>
+<td>Porto Alegre</td>
+<td>RS</td>
+<td>-30,034</td>
+<td>-51,217</td>
+<td>Subtropical, forte sazonalidade</td>
+</tr>
+</tbody>
+</table>
+<p>A amplitude de latitudes (de aproximadamente 3 a 30 graus sul) garante que o estudo cubra tanto regimes equatoriais quanto subtropicais.</p>
+<h2 id="24-volume-e-qualidade">2.4 Volume e qualidade</h2>
+<p>O conjunto consolidado contem <strong>40.180 linhas</strong> (10 cidades x 4.018 dias) e <strong>16 colunas</strong> (5 metadados + data + 10 variaveis numericas). Nao foram observados valores faltantes em nenhuma celula. O dataset bruto ocupa cerca de 60 MB em JSON e o CSV consolidado ocupa aproximadamente 5 MB.</p>
+<h2 id="25-limitacoes-conhecidas">2.5 Limitacoes conhecidas</h2>
+<ul>
+<li>A resolucao espacial de 0,5 graus impede capturar microclimas urbanos ou efeitos de relevo abrupto.</li>
+<li>Em areas de alta nebulosidade persistente (Amazonia em estacao chuvosa), a inversao radiativa de satelite tem incerteza maior. Isto sera visivel nos residuos por cidade.</li>
+<li>Eventos extremos breves (queimadas com fumaca densa, tempestades severas) podem nao estar perfeitamente representados nas medias diarias.</li>
+</ul>
+<p>Apesar dessas limitacoes, o NASA POWER eh a melhor referencia publica disponivel para estudos hemisfericos de irradiancia solar, sendo amplamente utilizado pela IRENA, IEA e pelo setor fotovoltaico privado.</p>
+<h1 id="3-metodologia">3. Metodologia</h1>
+<h2 id="31-aquisicao-e-consolidacao">3.1 Aquisicao e consolidacao</h2>
+<p>A aquisicao foi implementada em Python no modulo <code>src/nasa_power.py</code>, com tres garantias praticas: (1) cache em disco para evitar requisicoes redundantes; (2) retry com backoff exponencial para resiliencia a falhas transitorias; e (3) timeout maximo de 60 segundos por requisicao. Cada cidade gera um arquivo JSON em <code>data/raw/&lt;slug&gt;.json</code> e a consolidacao final eh persistida em <code>data/processed/consolidated.csv</code>.</p>
+<p>O fluxo de aquisicao roda independente do notebook (<code>python -m src.nasa_power</code>), garantindo separacao entre coleta e analise.</p>
+<h2 id="32-analise-exploratoria">3.2 Analise exploratoria</h2>
+<p>A analise exploratoria seguiu cinco etapas, cada uma documentada por uma figura no notebook:</p>
+<ol>
+<li><strong>Distribuicao por cidade</strong> (boxplot) para caracterizar a faixa tipica de irradiancia e identificar outliers.</li>
+<li><strong>Serie temporal mensal</strong> para visualizar sazonalidade e tendencias.</li>
+<li><strong>Heatmap mes x cidade</strong> para condensar o ciclo anual em uma figura comparativa.</li>
+<li><strong>Matriz de correlacao</strong> para identificar relacoes lineares entre o alvo e preditoras.</li>
+<li><strong>Decomposicao STL</strong> (Seasonal Trend Loess) para uma cidade representativa, separando tendencia, sazonalidade e residuo.</li>
+</ol>
+<h2 id="33-feature-engineering">3.3 Feature engineering</h2>
+<p>A partir do dataset bruto, derivamos features adicionais:</p>
+<ul>
+<li><strong>Temporais circulares</strong>: <code>doy_sin = sin(2*pi*doy/365.25)</code> e <code>doy_cos = cos(2*pi*doy/365.25)</code>, onde <code>doy</code> eh o dia do ano. Esta codificacao preserva a continuidade circular do calendario (1 de janeiro proximo de 31 de dezembro).</li>
+<li><strong>Fisicas</strong>: amplitude termica diaria <code>thermal_amplitude = T2M_MAX - T2M_MIN</code>, indicador robusto de transparencia atmosferica.</li>
+<li><strong>Inercia atmosferica</strong>: media movel da irradiancia dos 7 dias anteriores ao dia corrente, calculada dentro de cada cidade para nao misturar series. O <code>shift(1)</code> garante que o dia atual nao entra no calculo, evitando vazamento de informacao.</li>
+<li><strong>Localidade</strong>: codificacao one-hot da cidade, permitindo que o modelo aprenda um intercepto especifico por localidade sem assumir distribuicao espacial continua.</li>
+</ul>
+<h2 id="34-divisao-temporal-estrita">3.4 Divisao temporal estrita</h2>
+<p>A divisao em conjuntos de treino, validacao e teste foi feita por <strong>corte temporal</strong>, nao por amostragem aleatoria:</p>
+<ul>
+<li>Treino: 1 de janeiro de 2014 a 31 de dezembro de 2022 (32.860 linhas).</li>
+<li>Validacao: 1 de janeiro a 31 de dezembro de 2023 (3.650 linhas).</li>
+<li>Teste: 1 de janeiro a 31 de dezembro de 2024 (3.660 linhas).</li>
+</ul>
+<p>A divisao aleatoria seria metodologicamente incorreta neste contexto: dias proximos no calendario sao fortemente correlacionados, e amostragem aleatoria permitiria ao modelo "ver" a vizinhanca temporal das amostras de teste, inflando artificialmente as metricas.</p>
+<h2 id="35-modelos">3.5 Modelos</h2>
+<p>Treinamos tres modelos do mais simples ao mais expressivo, justificando a progressao.</p>
+<p><strong>Regressao Linear Multipla com padronizacao</strong>. Baseline interpretavel. Coeficientes mostram a contribuicao linear de cada variavel a irradiancia. Util para validar que o sinal eh capturavel por modelos simples e como referencia contra modelos mais complexos.</p>
+<p><strong>Random Forest Regressor</strong>. Ensemble de arvores que captura interacoes nao-lineares e eh robusto a outliers. Configuracao: 200 estimadores, profundidade maxima 18, minimo 4 amostras por folha. Exposicao direta de feature importance via reducao de impureza.</p>
+<p><strong>Gradient Boosting Regressor</strong>. Ensemble sequencial onde cada arvore aprende a corrigir os residuos da anterior. Configuracao: 400 estimadores, profundidade 4, taxa de aprendizado 0,05, subsample 0,85. Tipicamente entrega o melhor desempenho em problemas tabulares de regressao.</p>
+<h2 id="36-metricas-e-baseline">3.6 Metricas e baseline</h2>
+<p>Avaliamos os tres modelos com tres metricas complementares:</p>
+<ul>
+<li><strong>RMSE (Root Mean Squared Error)</strong>: penaliza erros grandes desproporcionalmente; sensivel a outliers; mesma unidade do alvo.</li>
+<li><strong>MAE (Mean Absolute Error)</strong>: erro tipico; mesma unidade do alvo; mais robusto a outliers.</li>
+<li><strong>R2 (coeficiente de determinacao)</strong>: proporcao da variancia explicada; adimensional; permite comparacao entre cidades de magnitudes diferentes.</li>
+</ul>
+<p>Como baseline ingenuo, calculamos a media historica de irradiancia por cidade e mes do treino, e aplicamos essa media como predicao para o conjunto de teste. Este baseline permite verificar se os modelos aprendem algo alem do ciclo sazonal climatologico, que eh o sinal mais obvio.</p>
+<h1 id="4-resultados">4. Resultados</h1>
+<h2 id="41-caracterizacao-exploratoria">4.1 Caracterizacao exploratoria</h2>
+<p>A Figura 1 mostra a distribuicao da irradiancia diaria por cidade ao longo dos 11 anos. Recife (mediana 6,2 kWh/m2/dia) e Petrolina (5,9) lideram, refletindo o clima semiarido e tropical seco do Nordeste. Florianopolis (4,1) e Porto Alegre (4,2) fecham a lista, com caixas longas que indicam alta variabilidade entre o verao subtropical (irradiancia proxima de 8 kWh/m2/dia) e o inverno (perto de 2). Manaus eh um caso interessante: apesar de estar na faixa equatorial, sua mediana (4,9) eh inferior a varias cidades em latitudes maiores, por causa da cobertura de nuvens persistente sobre a floresta amazonica.</p>
+<p><img alt="Figura 1. Distribuicao da irradiancia diaria por cidade (2014-2024)." src="outputs/figures/01-distribuicao-irradiancia-por-cidade.png" /></p>
+<p>A serie temporal mensal (Figura 2) revela a heterogeneidade dos regimes sazonais. Petrolina e Recife oscilam dentro de uma faixa estreita o ano inteiro, mostrando a estabilidade do recurso solar do Nordeste. Porto Alegre e Florianopolis, no extremo Sul, tem amplitude superior a 4 kWh/m2/dia entre verao e inverno.</p>
+<p><img alt="Figura 2. Serie temporal mensal da irradiancia por cidade (2014-2024)." src="outputs/figures/02-serie-temporal-irradiancia.png" /></p>
+<p>O heatmap mes x cidade (Figura 3) condensa a climatologia em uma unica imagem. Cores claras (alta irradiancia) concentram-se em janeiro e fevereiro para o Sul e em setembro e outubro para o Centro-Oeste e Nordeste. Petrolina mantem irradiancia acima de 5 kWh/m2/dia em todos os meses do ano, o que explica sua posicao estrategica no parque solar brasileiro.</p>
+<p><img alt="Figura 3. Climatologia mensal media por cidade (2014-2024)." src="outputs/figures/03-sazonalidade-mensal.png" /></p>
+<p>A matriz de correlacao (Figura 4) confirma a fisica esperada do problema. ALLSKY_KT e CLRSKY_SFC_SW_DWN sao fortemente correlacionados ao alvo, o que era esperado por construcao matematica. Entre as variaveis meteorologicas basicas, CLOUD_AMT exibe a correlacao negativa mais expressiva (r aproximadamente -0,7), seguida por RH2M. WS2M e PRECTOTCORR tem correlacoes lineares fracas, indicando que sua contribuicao, se houver, eh nao-linear.</p>
+<p><img alt="Figura 4. Matriz de correlacao de Pearson entre as variaveis." src="outputs/figures/04-correlacao-variaveis.png" /></p>
+<p>A decomposicao STL de Sao Paulo (Figura 5) separa a observacao em tendencia (essencialmente plana ao longo dos 11 anos), sazonalidade (amplitude proxima de 2 kWh/m2/dia entre pico e vale anuais) e residuo (variabilidade meteorologica diaria). A constancia da tendencia eh consistente com a literatura: a irradiancia incidente nao mostra deriva sistematica em escalas decadais no Brasil.</p>
+<p><img alt="Figura 5. Decomposicao STL da serie diaria de Sao Paulo." src="outputs/figures/05-decomposicao-stl-exemplo.png" /></p>
+<h2 id="42-desempenho-dos-modelos">4.2 Desempenho dos modelos</h2>
+<p>A Tabela 1 reune as metricas dos tres modelos em validacao (2023) e teste (2024).</p>
+<p><strong>Tabela 1. Comparativo de desempenho dos tres modelos.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Modelo</th>
+<th style="text-align: right;">RMSE val</th>
+<th style="text-align: right;">MAE val</th>
+<th style="text-align: right;">R2 val</th>
+<th style="text-align: right;">RMSE test</th>
+<th style="text-align: right;">MAE test</th>
+<th style="text-align: right;">R2 test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Regressao Linear</td>
+<td style="text-align: right;">0,758</td>
+<td style="text-align: right;">0,587</td>
+<td style="text-align: right;">0,777</td>
+<td style="text-align: right;">0,803</td>
+<td style="text-align: right;">0,621</td>
+<td style="text-align: right;">0,749</td>
+</tr>
+<tr>
+<td>Random Forest</td>
+<td style="text-align: right;">0,580</td>
+<td style="text-align: right;">0,423</td>
+<td style="text-align: right;">0,869</td>
+<td style="text-align: right;">0,631</td>
+<td style="text-align: right;">0,456</td>
+<td style="text-align: right;">0,845</td>
+</tr>
+<tr>
+<td><strong>Gradient Boosting</strong></td>
+<td style="text-align: right;"><strong>0,565</strong></td>
+<td style="text-align: right;"><strong>0,415</strong></td>
+<td style="text-align: right;"><strong>0,876</strong></td>
+<td style="text-align: right;"><strong>0,617</strong></td>
+<td style="text-align: right;"><strong>0,450</strong></td>
+<td style="text-align: right;"><strong>0,852</strong></td>
+</tr>
+</tbody>
+</table>
+<p>O Gradient Boosting venceu em todas as metricas, tanto em validacao quanto em teste. A diferenca para o Random Forest eh consistente mas modesta (cerca de 2 a 3% de melhoria relativa em R2). A regressao linear ja entrega R2 superior a 0,75, sugerindo que parte importante do sinal eh linear, principalmente as contribuicoes do indice de claridade e da cobertura de nuvens. Os ganhos do Random Forest e do Gradient Boosting vem das interacoes entre variaveis e do tratamento nao-linear da sazonalidade.</p>
+<p>A comparacao com o baseline ingenuo confirma o valor agregado dos modelos: a media mensal por cidade calculada no treino e aplicada ao teste de 2024 produz RMSE de 1,266 kWh/m2/dia e R2 de 0,376. O Gradient Boosting reduz o RMSE pela metade e mais que dobra o R2, demonstrando que o modelo aprendeu algo substantivo alem do ciclo sazonal climatologico.</p>
+<h1 id="5-interpretacao-do-modelo">5. Interpretacao do modelo</h1>
+<h2 id="51-previsto-versus-observado">5.1 Previsto versus observado</h2>
+<p>A Figura 6 mostra a dispersao previsto-observado no conjunto de teste, colorida por cidade. A nuvem se distribui simetricamente em torno da reta y = x sem padrao de vies sistematico. As cidades de irradiancia mais alta (Petrolina, Recife) concentram-se na regiao superior direita com baixa dispersao, enquanto as do Sul (Porto Alegre, Florianopolis) mostram mais espalhamento por terem amplitude maior. Em nenhuma cidade observa-se tendencia clara de sub ou superestimacao; o modelo apenas tem mais incerteza onde a variabilidade natural eh maior.</p>
+<p><img alt="Figura 6. Previsto vs observado no conjunto de teste (2024)." src="outputs/figures/06-predito-vs-observado.png" /></p>
+<h2 id="52-importancia-das-variaveis">5.2 Importancia das variaveis</h2>
+<p>A Figura 7 ordena as 15 variaveis mais importantes do Gradient Boosting. CLOUD_AMT lidera com aproximadamente 41% da importancia total, seguida pelas duas componentes do dia do ano (doy_cos com 23%, doy_sin com 1%) e pela media movel de 7 dias (target_roll7 com 16%). T2M_MAX e T2M aparecem em seguida com 7% e 4%. As dummies de cidade individualmente contribuem pouco (cada uma abaixo de 1%), sinalizando que o modelo nao depende fortemente de saber em qual cidade esta - ele aprendeu relacoes fisicas gerais.</p>
+<p><img alt="Figura 7. Importancia das variaveis do Gradient Boosting (top 15)." src="outputs/figures/07-feature-importance.png" /></p>
+<p>Este eh um resultado conceitualmente importante. Implica que o modelo poderia ser estendido a cidades nao vistas no treino com perda de qualidade limitada, desde que as faixas das variaveis meteorologicas se mantenham dentro da distribuicao de treino. Em outras palavras, o aprendizado eh predominantemente fisico, nao mnemonico.</p>
+<h2 id="53-analise-de-residuos">5.3 Analise de residuos</h2>
+<p>A Figura 8 mostra a distribuicao dos residuos (previsto menos observado) por cidade. Em todas as dez localidades, os residuos estao centrados em zero, sem vies sistematico. As caixas mais altas (Florianopolis, Porto Alegre, Sao Paulo) coincidem com os climas mais variaveis. Manaus tem caixa relativamente compacta mas cauda longa, padrao tipico do regime equatorial: dias parecidos na maior parte do tempo, mas eventos extremos pontuais (tempestades convectivas) que o modelo nao consegue antecipar a partir das variaveis disponiveis.</p>
+<p><img alt="Figura 8. Distribuicao dos residuos por cidade no teste 2024." src="outputs/figures/08-residuos-por-cidade.png" /></p>
+<p>A Tabela 2 quantifica o desempenho do Gradient Boosting separadamente por cidade, ordenada por RMSE crescente.</p>
+<p><strong>Tabela 2. Erro do Gradient Boosting segmentado por cidade no teste 2024.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Cidade</th>
+<th style="text-align: right;">RMSE</th>
+<th style="text-align: right;">MAE</th>
+<th style="text-align: right;">R2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recife</td>
+<td style="text-align: right;">0,433</td>
+<td style="text-align: right;">0,297</td>
+<td style="text-align: right;">0,842</td>
+</tr>
+<tr>
+<td>Brasilia</td>
+<td style="text-align: right;">0,479</td>
+<td style="text-align: right;">0,347</td>
+<td style="text-align: right;">0,818</td>
+</tr>
+<tr>
+<td>Petrolina</td>
+<td style="text-align: right;">0,526</td>
+<td style="text-align: right;">0,380</td>
+<td style="text-align: right;">0,812</td>
+</tr>
+<tr>
+<td>Salvador</td>
+<td style="text-align: right;">0,528</td>
+<td style="text-align: right;">0,417</td>
+<td style="text-align: right;">0,835</td>
+</tr>
+<tr>
+<td>Belo Horizonte</td>
+<td style="text-align: right;">0,578</td>
+<td style="text-align: right;">0,424</td>
+<td style="text-align: right;">0,785</td>
+</tr>
+<tr>
+<td>Cuiaba</td>
+<td style="text-align: right;">0,661</td>
+<td style="text-align: right;">0,475</td>
+<td style="text-align: right;">0,660</td>
+</tr>
+<tr>
+<td>Sao Paulo</td>
+<td style="text-align: right;">0,695</td>
+<td style="text-align: right;">0,520</td>
+<td style="text-align: right;">0,792</td>
+</tr>
+<tr>
+<td>Manaus</td>
+<td style="text-align: right;">0,720</td>
+<td style="text-align: right;">0,543</td>
+<td style="text-align: right;">0,651</td>
+</tr>
+<tr>
+<td>Florianopolis</td>
+<td style="text-align: right;">0,722</td>
+<td style="text-align: right;">0,547</td>
+<td style="text-align: right;">0,866</td>
+</tr>
+<tr>
+<td>Porto Alegre</td>
+<td style="text-align: right;">0,732</td>
+<td style="text-align: right;">0,549</td>
+<td style="text-align: right;">0,902</td>
+</tr>
+</tbody>
+</table>
+<p>Observa-se um padrao contraintuitivo: as cidades com maior R2 (Porto Alegre 0,902, Florianopolis 0,866) tem RMSE maior em valor absoluto. A razao eh que o R2 mede a fracao da variancia explicada, e essas cidades tem variancia total muito alta. O modelo captura bem essa amplitude, mas continua errando em valor absoluto mais do que em uma cidade de irradiancia estavel como Recife. Manaus, no extremo oposto, tem o segundo maior RMSE e o menor R2, confirmando que regimes equatoriais com cobertura de nuvens persistente sao os mais dificeis de modelar a partir apenas de meteorologia basica.</p>
+<p>Este eh um insight relevante para o produto: em cidades equatoriais, qualquer servico que dependa da irradiancia prevista precisa carregar um intervalo de confianca maior. Em cidades do Sul ou do Nordeste, a previsao eh confiavel o suficiente para suportar decisoes operacionais.</p>
+<h1 id="6-analise-geografica-e-potencial-fotovoltaico">6. Analise geografica e potencial fotovoltaico</h1>
+<h2 id="61-metrica-de-potencial-anual">6.1 Metrica de potencial anual</h2>
+<p>Para traduzir os dados diarios em uma metrica comparavel entre cidades, calculamos o <strong>potencial fotovoltaico anual medio</strong> como a soma da irradiancia diaria em um ano completo, em kWh/m2/ano, agregada como media simples dos 11 anos disponiveis. Adicionalmente, calculamos a <strong>estabilidade interanual</strong> como o complemento do coeficiente de variacao das somas anuais (1 menos a razao entre desvio padrao e media). Cidades com alta media e alta estabilidade sao as mais atrativas para instalacao de usina fotovoltaica.</p>
+<p>A Tabela 3 resume os resultados.</p>
+<p><strong>Tabela 3. Potencial fotovoltaico anual medio e estabilidade interanual.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Cidade</th>
+<th style="text-align: right;">Potencial (kWh/m2/ano)</th>
+<th style="text-align: right;">Desvio anual (kWh/m2)</th>
+<th style="text-align: right;">CV interanual</th>
+<th style="text-align: right;">Score estabilidade</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recife</td>
+<td style="text-align: right;">2.201</td>
+<td style="text-align: right;">23,1</td>
+<td style="text-align: right;">0,010</td>
+<td style="text-align: right;">0,990</td>
+</tr>
+<tr>
+<td>Petrolina</td>
+<td style="text-align: right;">2.156</td>
+<td style="text-align: right;">56,1</td>
+<td style="text-align: right;">0,026</td>
+<td style="text-align: right;">0,974</td>
+</tr>
+<tr>
+<td>Brasilia</td>
+<td style="text-align: right;">2.051</td>
+<td style="text-align: right;">29,3</td>
+<td style="text-align: right;">0,014</td>
+<td style="text-align: right;">0,986</td>
+</tr>
+<tr>
+<td>Cuiaba</td>
+<td style="text-align: right;">1.947</td>
+<td style="text-align: right;">44,1</td>
+<td style="text-align: right;">0,023</td>
+<td style="text-align: right;">0,977</td>
+</tr>
+<tr>
+<td>Salvador</td>
+<td style="text-align: right;">1.930</td>
+<td style="text-align: right;">66,0</td>
+<td style="text-align: right;">0,034</td>
+<td style="text-align: right;">0,966</td>
+</tr>
+<tr>
+<td>Belo Horizonte</td>
+<td style="text-align: right;">1.871</td>
+<td style="text-align: right;">46,6</td>
+<td style="text-align: right;">0,025</td>
+<td style="text-align: right;">0,975</td>
+</tr>
+<tr>
+<td>Manaus</td>
+<td style="text-align: right;">1.712</td>
+<td style="text-align: right;">23,0</td>
+<td style="text-align: right;">0,013</td>
+<td style="text-align: right;">0,987</td>
+</tr>
+<tr>
+<td>Sao Paulo</td>
+<td style="text-align: right;">1.673</td>
+<td style="text-align: right;">50,9</td>
+<td style="text-align: right;">0,030</td>
+<td style="text-align: right;">0,970</td>
+</tr>
+<tr>
+<td>Porto Alegre</td>
+<td style="text-align: right;">1.648</td>
+<td style="text-align: right;">68,6</td>
+<td style="text-align: right;">0,042</td>
+<td style="text-align: right;">0,958</td>
+</tr>
+<tr>
+<td>Florianopolis</td>
+<td style="text-align: right;">1.561</td>
+<td style="text-align: right;">56,6</td>
+<td style="text-align: right;">0,036</td>
+<td style="text-align: right;">0,964</td>
+</tr>
+</tbody>
+</table>
+<h2 id="62-ranking-visual">6.2 Ranking visual</h2>
+<p>A Figura 9 apresenta o ranking em barras horizontais ordenadas. Recife (2.201) e Petrolina (2.156) lideram, enquanto Florianopolis (1.561) eh a cauda inferior. O intervalo entre o melhor e o pior caso da amostra eh de aproximadamente 640 kWh/m2/ano, equivalente a 41% de diferenca relativa.</p>
+<p><img alt="Figura 9. Ranking do potencial fotovoltaico anual medio por cidade." src="outputs/figures/09-ranking-potencial-solar.png" /></p>
+<p>Mesmo a cidade brasileira de menor potencial na amostra (Florianopolis, 1.561) supera a media da Alemanha (aproximadamente 1.100 kWh/m2/ano), pais lider em capacidade instalada de fotovoltaico. Recife, no topo, supera a Italia (cerca de 1.600 kWh/m2/ano) e se aproxima dos melhores desertos do mundo. Esta eh uma evidencia quantitativa do potencial estrategico do recurso solar brasileiro.</p>
+<h2 id="63-mapa-interativo">6.3 Mapa interativo</h2>
+<p>O mapa interativo (<code>outputs/maps/10-mapa-interativo.html</code>) permite ao leitor navegar pela geografia do potencial solar. Cor codifica o potencial anual (verde escuro = baixo, amarelo = alto) e o tamanho codifica o score de estabilidade. Petrolina aparece como a melhor combinacao: alto potencial e alta estabilidade. Cidades como Manaus e Belo Horizonte tem potencial intermediario com estabilidade alta. Porto Alegre e Florianopolis tem o pior conjunto na amostra: irradiancia menor e maior variabilidade interanual.</p>
+<h1 id="7-conclusao">7. Conclusao</h1>
+<h2 id="71-resposta-a-pergunta-de-investigacao">7.1 Resposta a pergunta de investigacao</h2>
+<p><strong>Sim, eh possivel estimar a irradiancia solar diaria com qualidade adequada para aplicacao analitica a partir de variaveis meteorologicas basicas.</strong> O modelo Gradient Boosting alcancou RMSE de 0,62 kWh/m2/dia e R2 de 0,85 no conjunto de teste de 2024, generalizando para um ano nao visto no treino. A combinacao de cobertura de nuvens, sazonalidade circular e inercia atmosferica explica a maior parte do sinal.</p>
+<p>Quanto a distribuicao geografica, o potencial fotovoltaico brasileiro varia em 41% entre a melhor e a pior cidade da amostra, com Recife e Petrolina liderando e Florianopolis ao final. Ainda assim, mesmo a pior cidade da amostra brasileira supera a media solar da Alemanha.</p>
+<h2 id="72-tres-descobertas-relevantes">7.2 Tres descobertas relevantes</h2>
+<ol>
+<li><strong>A cobertura de nuvens domina.</strong> CLOUD_AMT sozinha responde por aproximadamente 41% da capacidade preditiva do modelo. Qualquer aplicacao downstream que dependa da irradiancia precisa investir em estimativa confiavel dessa variavel, seja por satelite ou por observacao em solo.</li>
+<li><strong>O modelo aprende generalizacao espacial.</strong> A contribuicao individual de cada cidade no esquema one-hot eh pequena (abaixo de 1%). Isso indica que o modelo poderia ser estendido a cidades nao vistas treinadas com avaliacao leave-one-city-out, sustentando a viabilidade de um endpoint <code>/solar/{lat}/{lng}</code> na OrbittAPI.</li>
+<li><strong>Regimes equatoriais sao mais dificeis.</strong> Manaus tem R2 de 0,65, significativamente menor que cidades subtropicais como Porto Alegre (0,90). A baixa sazonalidade do clima equatorial diminui o sinal que o modelo pode explorar, deixando uma fracao maior da variancia em ruido de curto prazo.</li>
+</ol>
+<h2 id="73-conexao-com-a-orbittapi">7.3 Conexao com a OrbittAPI</h2>
+<p>A pipeline aqui demonstrada eh diretamente integravel ao backend SOA Java da OrbittAPI como um novo endpoint <code>/solar/{lat}/{lng}</code> que retorna o potencial fotovoltaico estimado e o intervalo de confianca. O modelo Gradient Boosting serializado (pickle de aproximadamente 5 MB) responde em milissegundos por requisicao apos carregado em memoria. Esse endpoint complementa os indices de NDVI e uso do solo ja oferecidos pela plataforma, fechando o ciclo de inteligencia geoespacial: vegetacao, urbanizacao e energia.</p>
+<h1 id="8-limitacoes">8. Limitacoes</h1>
+<ul>
+<li><strong>Resolucao espacial.</strong> A grade de 0,5 graus do NASA POWER nao captura microclimas urbanos nem efeitos de relevo abrupto. Em projetos de engenharia especifica, recomenda-se complementar com medicao em solo.</li>
+<li><strong>Aerossol e queimadas.</strong> O modelo nao usa variaveis de aerossol, que podem ser determinantes em episodios de queimada na Amazonia ou no Pantanal. Servicos como Copernicus CAMS oferecem esses dados e poderiam ser integrados.</li>
+<li><strong>Janela de teste curta.</strong> O conjunto de teste cobre apenas 2024. Um teste mais robusto exigiria validacao cruzada temporal (TimeSeriesSplit ou expanding window).</li>
+<li><strong>Horizonte de previsao zero.</strong> O modelo eh um now-cast condicional: ele estima a irradiancia conhecendo a meteorologia do mesmo dia. Para previsao futura (forecasting), seria necessario combinar o modelo com saidas de modelos de previsao numerica do tempo (GFS, ECMWF).</li>
+<li><strong>Amostra de cidades.</strong> Dez cidades representam bem a diversidade climatica, mas nao a totalidade do territorio. Regioes como o Sertao do Pajeu, o Pantanal interior ou o Norte do Amazonas merecem inclusao em trabalhos futuros.</li>
+</ul>
+<h1 id="9-trabalhos-futuros">9. Trabalhos futuros</h1>
+<ol>
+<li><strong>Validacao contra solo</strong>: comparar as estimativas com dados de estacoes da rede INMET para quantificar o desvio sistematico do dataset NASA POWER em diferentes regioes.</li>
+<li><strong>Variaveis de aerossol</strong>: incorporar dados do Copernicus CAMS para capturar episodios de queimada e seu impacto na irradiancia incidente.</li>
+<li><strong>Deep learning</strong>: testar modelos de serie temporal (LSTM, Temporal Fusion Transformer) que aproveitem melhor a estrutura sequencial dos dados.</li>
+<li><strong>Generalizacao espacial</strong>: avaliacao leave-one-city-out para quantificar o quanto o modelo generaliza a cidades nao vistas e identificar onde falha.</li>
+<li><strong>Forecasting</strong>: combinar o modelo com saidas de previsao numerica do tempo para estimar irradiancia de horizontes futuros (1 a 7 dias).</li>
+<li><strong>Ampliacao da amostra</strong>: cobrir todas as capitais brasileiras e principais municipios para construir uma base nacional de potencial solar de referencia.</li>
+</ol>
+<h1 id="10-referencias">10. Referencias</h1>
+<ul>
+<li>NASA POWER Project. <em>Prediction Of Worldwide Energy Resources, Release 10</em>. NASA Langley Research Center. Disponivel em <a href="https://power.larc.nasa.gov">https://power.larc.nasa.gov</a>. Acesso em maio de 2026. Documentacao da API em <a href="https://power.larc.nasa.gov/docs/services/api/temporal/daily/">https://power.larc.nasa.gov/docs/services/api/temporal/daily/</a>. Metodologia em <a href="https://power.larc.nasa.gov/docs/methodology/">https://power.larc.nasa.gov/docs/methodology/</a>.</li>
+<li>Stackhouse, P. W. et al. <em>NASA Surface Meteorology and Solar Energy (SSE) Release 10</em>. NASA POWER Project, comunidade Renewable Energy.</li>
+<li>Gelaro, R. et al. (2017). <em>The Modern-Era Retrospective Analysis for Research and Applications, Version 2 (MERRA-2)</em>. Journal of Climate, 30(14), 5419-5454.</li>
+<li>Pedregosa, F. et al. (2011). <em>Scikit-learn: Machine Learning in Python</em>. Journal of Machine Learning Research, 12, 2825-2830.</li>
+<li>Cleveland, R. B., Cleveland, W. S., McRae, J. E., Terpenning, I. (1990). <em>STL: A Seasonal-Trend Decomposition Procedure Based on Loess</em>. Journal of Official Statistics.</li>
+<li>IRENA (2023). <em>Renewable Capacity Statistics 2023</em>. International Renewable Energy Agency.</li>
+<li>IEA (2023). <em>World Energy Outlook 2023</em>. International Energy Agency.</li>
+<li>Pereira, E. B., Martins, F. R., Goncalves, A. R., Costa, R. S., et al. (2017). <em>Atlas Brasileiro de Energia Solar</em>. 2a edicao. INPE.</li>
+<li>OrbittAPI. Repositorios Global Solution 2026.1, FIAP 3ESPX.</li>
+</ul>
+<h1 id="anexo-a-reproducao">Anexo A. Reproducao</h1>
+<pre><code class="language-bash"># clonar o repositorio
+git clone &lt;link-do-repo-iaml&gt;
+cd orbittapi-iaml
+
+# ambiente virtual
+python -m venv venv
+# Linux/Mac:
+source venv/bin/activate
+# Windows:
+venv\Scripts\activate
+
+# instalar dependencias
+pip install -r requirements.txt
+
+# (opcional) baixar dados da NASA POWER do zero
+python -m src.nasa_power
+
+# abrir o notebook
+jupyter notebook orbittapi-iaml.ipynb
+</code></pre>
+<p>O notebook executa de ponta a ponta em aproximadamente 90 segundos em uma maquina contemporanea, dos quais cerca de 55 segundos sao gastos no treino do Gradient Boosting com 400 estimadores. Todas as figuras sao regeneradas a cada execucao em <code>outputs/figures/</code> e o mapa interativo em <code>outputs/maps/</code>.</p>
+<h1 id="anexo-b-estrutura-de-arquivos">Anexo B. Estrutura de arquivos</h1>
+<pre><code>orbittapi-iaml/
+  README.md
+  requirements.txt
+  orbittapi-iaml.ipynb         notebook principal
+  relatorio.md                 fonte do relatorio
+  relatorio.pdf                relatorio compilado
+  data/
+    raw/                       JSON bruto da NASA POWER por cidade
+    processed/
+      consolidated.csv         CSV consolidado, 40.180 linhas
+  outputs/
+    figures/                   9 PNGs gerados pelo notebook
+    tables/                    CSVs auxiliares
+    maps/
+      10-mapa-interativo.html  mapa Plotly Mapbox
+    orbittapi-iaml.html        notebook exportado como HTML estatico
+  src/
+    nasa_power.py              cliente da API com cache e retry
+    preprocessing.py           limpeza e feature engineering
+    models.py                  treino e avaliacao dos 3 modelos
+    visualization.py           helpers de plot
+</code></pre>
+</body></html>
