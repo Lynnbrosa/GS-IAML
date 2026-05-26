@@ -118,19 +118,7 @@ Split temporal: treino 2014-2022, validacao 2023, teste 2024. Sem aleatorizacao 
 - Trata-se de now-cast condicional, nao forecasting. Para previsao futura seria necessario combinar com modelos numericos de previsao do tempo.
 - Manaus tem o pior R2 por cidade (0,65) por causa da nebulosidade equatorial persistente.
 
-## Solucao completa (Global Solution 2026.1)
 
-Esta entrega de IA/ML faz parte de uma solucao mais ampla composta por cinco frentes:
-
-| Frente | Repositorio |
-|---|---|
-| Backend SOA Java (DDD) | `<link-do-repo-soa>` |
-| App Mobile React Native | `<link-do-repo-mobile>` |
-| Playbook Cybersecurity | `<link-do-repo-cybersec>` |
-| ArchiMate e Backlog | `<link-do-repo-qa>` |
-| IA / Machine Learning | este repositorio |
-
-Os links acima devem ser substituidos pelas URLs reais dos repositorios das outras frentes apos publicacao.
 
 ## Integrantes
 
